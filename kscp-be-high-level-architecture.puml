@@ -1,0 +1,62 @@
+@startuml KSCP-BE High-Level Architecture
+
+title KSCP-BE High-Level Architecture Overview
+
+skinparam backgroundColor #FEFEFE
+skinparam componentStyle rectangle
+
+' Client Layer
+actor "Samsung Care+\nPortal Users" as USER
+participant "Samsung Care+ Portal\n(Web UI)" as PORTAL
+
+' API Gateway
+participant "API Gateway\n(Load Balancer)" as GW
+
+' KSCP-BE Service
+participant "REST Controllers\n(Device, License, User,\nTenant, Dashboard, etc.)" as API
+participant "Business Services\n(Device, License, Integration,\nNotification, Batch, etc.)" as SVC
+participant "Repositories\n(Spring Data MongoDB)" as REPO
+
+' External Services
+participant "AMS\n(Account Mgmt)" as AMS
+participant "KDMS\n(Device Mgmt)" as KDMS
+participant "LMS/SLM\n(License Mgmt)" as LMS
+participant "Device Registry" as DR
+
+' Messaging
+participant "Kafka\n(KPM Messaging)" as KAFKA
+
+' Database
+database "MongoDB" as DB
+
+' AWS Services
+participant "AWS Secrets Manager" as SECRETS
+participant "AWS S3" as S3
+
+' Flow
+USER -> PORTAL : Access Portal
+PORTAL -> GW : HTTPS Request
+GW -> API : REST API Call
+API -> SVC : Business Logic
+SVC -> REPO : Data Access
+REPO -> DB : MongoDB Query
+
+SVC -> AMS : User/Customer Mgmt
+SVC -> KDMS : Device Upload/Delete
+SVC -> LMS : License Operations
+SVC -> DR : Device Registration
+
+SVC -> KAFKA : Publish/Subscribe Events
+KAFKA -> SVC : Consume Events
+
+SVC -> SECRETS : Get Credentials
+SVC -> S3 : File Storage
+
+DB --> REPO : Result
+REPO --> SVC : Data
+SVC --> API : Response
+API --> GW : JSON Response
+GW --> PORTAL : HTTPS Response
+PORTAL --> USER : Display
+
+@enduml

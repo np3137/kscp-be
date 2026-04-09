@@ -1,0 +1,261 @@
+@startuml KSCP-BE Architecture
+!define RECTANGLE class
+
+title KSCP-BE (Samsung Care Plus Backend) Microservice Architecture
+
+' Styles
+skinparam componentStyle rectangle
+skinparam backgroundColor #FEFEFE
+skinparam component {
+    BackgroundColor<<controller>> #E3F2FD
+    BackgroundColor<<service>> #E8F5E9
+    BackgroundColor<<repository>> #FFF3E0
+    BackgroundColor<<external>> #FCE4EC
+    BackgroundColor<<database>> #F3E5F5
+    BackgroundColor<<config>> #ECEFF1
+    BackgroundColor<<kafka>> #FFF8E1
+}
+
+' ============================================
+' EXTERNAL SYSTEMS
+' ============================================
+package "External Services" as external <<external>> {
+    [AMS\n(Account Management Service)] as AMS
+    [KDI\n(Knox Device Integration)] as KDI
+    [KDMS\n(Knox Device Management)] as KDMS
+    [SLM\n(Samsung License Management)] as SLM
+    [LMS\n(License Management Service)] as LMS
+    [MSP\n(Managed Service Provider)] as MSP
+    [Device Registry] as DR
+    [Email Service] as EMAIL
+}
+
+' ============================================
+' MESSAGING LAYER
+' ============================================
+package "Messaging Layer" as messaging <<kafka>> {
+    [Kafka\n(KPM - Knox Platform Messaging)] as KAFKA
+    [Pub/Sub Events] as PUBSUB
+}
+
+' ============================================
+' DATABASE LAYER
+' ============================================
+package "Data Layer" as data <<database>> {
+    database "MongoDB\n(Primary DB)" as MONGO {
+        [Devices Collection] as DEV_COL
+        [Licenses Collection] as LIC_COL
+        [Users Collection] as USER_COL
+        [Tenants Collection] as TENANT_COL
+        [Other Collections] as OTHER_COL
+    }
+    
+    [AWS Secrets Manager] as SECRETS
+    [AWS S3] as S3
+}
+
+' ============================================
+' KSCP-BE APPLICATION
+' ============================================
+package "KSCP-BE Microservice" <<component>> {
+    
+    ' Configuration Layer
+    package "Configuration" <<config>> {
+        [MongoConfig] as MONGO_CONFIG
+        [KafkaConfig] as KAFKA_CONFIG
+        [FeatureFlagConfig] as FF_CONFIG
+        [AsyncConfig] as ASYNC_CONFIG
+    }
+    
+    ' API Layer - Controllers
+    package "REST API Layer (Controllers)" <<controller>> {
+        [Device Controller\n/v1/admin/devices] as DEV_CTRL
+        [License Controller\n/v1/admin/license] as LIC_CTRL
+        [User Controller] as USER_CTRL
+        [Tenant Controller] as TENANT_CTRL
+        [Association Controller] as ASSOC_CTRL
+        [Upload Controller] as UPLOAD_CTRL
+        [Dashboard Controller] as DASH_CTRL
+        [Notification Controller] as NOTIF_CTRL
+        [Direct Admin Controller] as DA_CTRL
+        [Batch Controller] as BATCH_CTRL
+        [Health Check Controller] as HEALTH_CTRL
+    }
+    
+    ' Service Layer
+    package "Service Layer (Business Logic)" <<service>> {
+        ' Core Services
+        package "Core Services" {
+            [KcpDeviceService] as DEV_SVC
+            [KcpLicenseService] as LIC_SVC
+            [KcpUserService] as USER_SVC
+            [KcpTenantService] as TENANT_SVC
+        }
+        
+        ' Integration Services
+        package "Integration Services" {
+            [AmsService] as AMS_SVC
+            [KdiService] as KDI_SVC
+            [KdmsService] as KDMS_SVC
+            [SlmLicenseService] as SLM_SVC
+            [LmsService] as LMS_SVC
+            [MspService] as MSP_SVC
+        }
+        
+        ' Supporting Services
+        package "Supporting Services" {
+            [KcpNotificationService] as NOTIF_SVC
+            [KcpEmailService] as EMAIL_SVC
+            [KcpFileService] as FILE_SVC
+            [KcpBatchService] as BATCH_SVC
+            [KcpClaimService] as CLAIM_SVC
+            [KcpDashboardService] as DASH_SVC
+            [KcpAssociationService] as ASSOC_SVC
+            [KcpUploadService] as UPLOAD_SVC
+            [KcpDirectAdminService] as DA_SVC
+            [KcpDeviceLogService] as DEVLOG_SVC
+            [KcsLoggerService] as LOG_SVC
+        }
+        
+        ' Security Services
+        package "Security & Encryption" {
+            [KcpSecretsManagerService] as SECRET_SVC
+            [MongoCSFLE\n(Client-Side Encryption)] as CSFLE
+        }
+        
+        ' Event Handler
+        [KcpConsumerHandler\n(Kafka Event Handler)] as CONSUMER
+    }
+    
+    ' Repository Layer
+    package "Repository Layer (Data Access)" <<repository>> {
+        [KcpDeviceRepository] as DEV_REPO
+        [KcpLicenseRepository] as LIC_REPO
+        [KcpUserRepository] as USER_REPO
+        [KcpTenantRepository] as TENANT_REPO
+        [KcpNotificationRepository] as NOTIF_REPO
+        [KcpAssociationRepository] as ASSOC_REPO
+        [KcpUploadRepository] as UPLOAD_REPO
+        [KcpBatchStatusRepository] as BATCH_REPO
+        [KcpClaimRepository] as CLAIM_REPO
+    }
+    
+    ' Batch Jobs
+    package "Scheduled Batch Jobs" <<service>> {
+        [KcpBatchScheduledTasks] as BATCH_TASKS
+        note right of BATCH_TASKS
+            Scheduled Jobs:
+            - License Expiry Check
+            - Device Expiry Check
+            - EULA Date Sync
+            - Notification Cleanup
+            - Claim Data Sync
+            - DA Consent Email
+        end note
+    }
+}
+
+' ============================================
+' CLIENT LAYER
+' ============================================
+package "Client Applications" {
+    [Samsung Care+ Portal\n(Web UI)] as PORTAL
+    [External API Clients] as API_CLIENTS
+}
+
+' ============================================
+' CONNECTIONS - Client to API
+' ============================================
+PORTAL --> DEV_CTRL : REST API
+PORTAL --> LIC_CTRL : REST API
+API_CLIENTS --> DEV_CTRL : REST API
+API_CLIENTS --> LIC_CTRL : REST API
+
+' ============================================
+' CONNECTIONS - Controllers to Services
+' ============================================
+DEV_CTRL --> DEV_SVC
+DEV_CTRL --> DEVLOG_SVC
+LIC_CTRL --> LIC_SVC
+USER_CTRL --> USER_SVC
+TENANT_CTRL --> TENANT_SVC
+ASSOC_CTRL --> ASSOC_SVC
+UPLOAD_CTRL --> UPLOAD_SVC
+DASH_CTRL --> DASH_SVC
+NOTIF_CTRL --> NOTIF_SVC
+DA_CTRL --> DA_SVC
+BATCH_CTRL --> BATCH_SVC
+HEALTH_CTRL --> BATCH_SVC
+
+' ============================================
+' CONNECTIONS - Services to Repositories
+' ============================================
+DEV_SVC --> DEV_REPO
+LIC_SVC --> LIC_REPO
+USER_SVC --> USER_REPO
+TENANT_SVC --> TENANT_REPO
+NOTIF_SVC --> NOTIF_REPO
+ASSOC_SVC --> ASSOC_REPO
+UPLOAD_SVC --> UPLOAD_REPO
+BATCH_SVC --> BATCH_REPO
+CLAIM_SVC --> CLAIM_REPO
+
+' ============================================
+' CONNECTIONS - Repositories to Database
+' ============================================
+DEV_REPO --> MONGO : Spring Data\nMongoDB
+LIC_REPO --> MONGO
+USER_REPO --> MONGO
+TENANT_REPO --> MONGO
+NOTIF_REPO --> MONGO
+ASSOC_REPO --> MONGO
+UPLOAD_REPO --> MONGO
+BATCH_REPO --> MONGO
+CLAIM_REPO --> MONGO
+
+' ============================================
+' CONNECTIONS - Services to External Systems
+' ============================================
+AMS_SVC --> AMS : REST
+KDI_SVC --> KDI : REST
+KDMS_SVC --> KDMS : REST
+SLM_SVC --> SLM : REST
+LMS_SVC --> LMS : REST
+MSP_SVC --> MSP : REST
+DEV_SVC --> DR : REST
+EMAIL_SVC --> EMAIL : REST
+
+' ============================================
+' CONNECTIONS - Kafka Messaging
+' ============================================
+KAFKA_CONFIG --> KAFKA
+CONSUMER --> KAFKA : Consume Events
+KAFKA --> PUBSUB : Publish Events
+PUBSUB --> CONSUMER : User Events\nDevice Events\nCustomer Events
+
+' ============================================
+' CONNECTIONS - Configuration
+' ============================================
+MONGO_CONFIG --> MONGO
+MONGO_CONFIG --> CSFLE
+MONGO_CONFIG --> SECRET_SVC
+SECRET_SVC --> SECRETS
+FILE_SVC --> S3
+
+' ============================================
+' CONNECTIONS - Batch Jobs
+' ============================================
+BATCH_TASKS --> LIC_SVC : License Expiry
+BATCH_TASKS --> DEV_SVC : Device Expiry
+BATCH_TASKS --> NOTIF_SVC : Cleanup
+BATCH_TASKS --> CLAIM_SVC : Sync
+BATCH_TASKS --> DA_SVC : Consent Email
+
+' ============================================
+' CONNECTIONS - Logging
+' ============================================
+DEV_SVC --> LOG_SVC : Activity Log
+LIC_SVC --> LOG_SVC : Activity Log
+USER_SVC --> LOG_SVC : Activity Log
+
+@enduml

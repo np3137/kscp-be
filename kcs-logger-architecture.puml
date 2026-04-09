@@ -1,0 +1,113 @@
+@startuml KCS-Logger Architecture
+
+title KCS-Logger Architecture & Data Flow
+
+skinparam backgroundColor #FEFEFE
+skinparam componentStyle rectangle
+
+' KSCP-BE Application
+package "KSCP-BE Microservice" #E8F5E9 {
+    package "Service Layer" {
+        [KcsDeviceLoggerServiceImpl] as DEV_LOG_SVC
+        [KcsUnifiedActivityLoggerServiceImpl] as ACT_LOG_SVC
+        [KcsUsapActivityLoggerServiceImpl] as USAP_LOG_SVC
+    }
+    
+    package "Logger Beans" {
+        [DeviceLogger\n(v2)] as DEV_LOGGER
+        [ActivityLogger\n(v1)] as ACT_LOGGER
+        [UnifiedActivityLogger\n(v1)] as UNI_LOGGER
+        [UsapActivityLogger\n(v1)] as USAP_LOGGER
+    }
+}
+
+' KCS-Logger Library
+package "KCS-Logger Library (JAR)" #FFF3E0 {
+    package "v1 API" {
+        [KcsLogger\n(com.samsung.knoxwsm.kcslogger)] as KCS_V1
+    }
+    package "v2 API" {
+        [KcsLogger\n(com.samsung.knoxwsm.kcslogger.v2)] as KCS_V2
+        [KafkaEventFactory] as EVENT_FACTORY
+    }
+    package "Common" {
+        [FindRequest Builder] as FIND_REQ
+        [Criteria Builder] as CRITERIA
+    }
+}
+
+' Kafka
+package "Apache Kafka" #FFF8E1 {
+    queue "kcs-device-logs\nTopic" as KAFKA_DEV
+    queue "kcs-activity-logs\nTopic" as KAFKA_ACT
+    queue "kcs-unified-logs\nTopic" as KAFKA_UNI
+}
+
+' Log-Crypt Consumer Service
+package "Log-Crypt Consumer Service" #FCE4EC {
+    [Log Consumer] as LOG_CONSUMER
+    [Encryption Handler] as ENCRYPT
+    [Log Storage Service] as STORAGE
+}
+
+' Database
+database "MongoDB\n(Encrypted Logs DB)" as LOG_DB
+
+' Connections
+DEV_LOG_SVC --> DEV_LOGGER : uses
+ACT_LOG_SVC --> ACT_LOGGER : uses
+ACT_LOG_SVC --> UNI_LOGGER : uses
+USAP_LOG_SVC --> USAP_LOGGER : uses
+
+DEV_LOGGER --> KCS_V2 : API calls
+ACT_LOGGER --> KCS_V1 : API calls
+UNI_LOGGER --> KCS_V1 : API calls
+USAP_LOGGER --> KCS_V1 : API calls
+
+KCS_V2 --> EVENT_FACTORY : create events
+KCS_V2 --> FIND_REQ : build queries
+KCS_V1 --> FIND_REQ : build queries
+KCS_V1 --> CRITERIA : build criteria
+
+KCS_V2 --> KAFKA_DEV : publish
+KCS_V1 --> KAFKA_ACT : publish
+KCS_V1 --> KAFKA_UNI : publish
+
+KAFKA_DEV --> LOG_CONSUMER : consume
+KAFKA_ACT --> LOG_CONSUMER : consume
+KAFKA_UNI --> LOG_CONSUMER : consume
+
+LOG_CONSUMER --> ENCRYPT : process
+ENCRYPT --> STORAGE : store
+STORAGE --> LOG_DB : save
+
+' Query flow (dashed)
+LOG_DB <.. STORAGE : query
+STORAGE <.. KCS_V2 : find()
+STORAGE <.. KCS_V1 : find()
+
+note right of KCS_V2
+    KCS-Logger v2 Features:
+    - Device log support
+    - Kafka event factory
+    - Enhanced query API
+    - Pagination support
+end note
+
+note right of LOG_CONSUMER
+    Log-Crypt Consumer:
+    - Consumes from Kafka
+    - Encrypts sensitive data
+    - Stores in MongoDB
+    - Provides query API
+end note
+
+note bottom of LOG_DB
+    Encrypted Log Storage:
+    - Device logs by customerId
+    - Activity logs by customerId
+    - Unified logs (cross-service)
+    - USAP logs
+end note
+
+@enduml
